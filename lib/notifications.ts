@@ -1,7 +1,5 @@
 import { Resend } from 'resend'
 
-const resend = new Resend(process.env.RESEND_API_KEY)
-
 type ConfirmationInput = {
   name: string
   phone: string
@@ -20,6 +18,9 @@ export async function sendBookingConfirmation({
   startTime,
 }: ConfirmationInput) {
   if (!email) return // no email provided, nothing to send
+  if (!process.env.RESEND_API_KEY) return // email not configured yet, skip silently
+
+  const resend = new Resend(process.env.RESEND_API_KEY)
 
   const formatted = startTime.toLocaleString('en-US', {
     weekday: 'long',
@@ -43,8 +44,8 @@ export async function sendBookingConfirmation({
 }
 
 // SMS reminder — wired up but only called once TWILIO_* env vars are set.
-// Kept as a separate function so the reminder cron job (next step) can call
-// it independently of the confirmation email above.
+// Kept as a separate function so the reminder cron job can call it
+// independently of the confirmation email above.
 export async function sendSmsReminder(phone: string, message: string) {
   if (!process.env.TWILIO_ACCOUNT_SID) return // SMS not configured yet, skip silently
 

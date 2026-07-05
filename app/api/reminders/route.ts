@@ -2,10 +2,11 @@ import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase-admin'
 import { sendSmsReminder } from '@/lib/notifications'
 
-// This route is called automatically by Vercel Cron (see vercel.json) every
-// 15 minutes. It finds appointments starting in the next ~2 hours that
-// haven't been reminded yet, texts the customer, and marks them as reminded
-// so nobody gets double-texted.
+// This route is called automatically by Vercel Cron (see vercel.json) once
+// a day (Vercel's free Hobby plan only allows daily cron jobs — see
+// vercel.json). It finds appointments happening in the next 24 hours that
+// haven't been reminded yet, texts the customer a "day before" reminder,
+// and marks them as reminded so nobody gets double-texted.
 export async function GET(request: Request) {
   // Simple protection so randoms on the internet can't trigger this endpoint
   const authHeader = request.headers.get('authorization')
@@ -16,7 +17,7 @@ export async function GET(request: Request) {
   const supabase = createAdminClient()
 
   const now = new Date()
-  const windowEnd = new Date(now.getTime() + 2 * 60 * 60 * 1000) // next 2 hours
+  const windowEnd = new Date(now.getTime() + 24 * 60 * 60 * 1000) // next 24 hours
 
   const { data: appointments, error } = await supabase
     .from('appointments')
@@ -38,7 +39,8 @@ export async function GET(request: Request) {
     const shop = (appt as any).shops
     if (!customer?.phone) continue
 
-    const time = new Date(appt.start_time).toLocaleTimeString([], {
+    const dateTime = new Date(appt.start_time).toLocaleString([], {
+      weekday: 'short',
       hour: '2-digit',
       minute: '2-digit',
     })
@@ -46,7 +48,7 @@ export async function GET(request: Request) {
     try {
       await sendSmsReminder(
         customer.phone,
-        `Reminder: your ${service?.name} appointment at ${shop?.name} is today at ${time}. See you soon!`
+        `Reminder: your ${service?.name} appointment at ${shop?.name} is coming up on ${dateTime}. See you soon!`
       )
 
       await supabase.from('appointments').update({ reminder_sent: true }).eq('id', appt.id)

@@ -21,10 +21,10 @@ export default async function AppointmentsPage() {
     supabase.from('services').select('id, name, duration_minutes').eq('shop_id', shop.id).eq('is_active', true),
   ])
 
-return (
+  return (
     <AppointmentsManager
       shopId={shop.id}
-      initialAppointments={(appointments as any) ?? []}
+      initialAppointments={appointments ?? []}
       staff={staff ?? []}
       services={services ?? []}
     />

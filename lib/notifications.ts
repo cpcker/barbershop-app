@@ -44,8 +44,8 @@ export async function sendBookingConfirmation({
 }
 
 // SMS reminder — wired up but only called once TWILIO_* env vars are set.
-// Kept as a separate function so the reminder cron job can call it
-// independently of the confirmation email above.
+// Kept as a separate function so the reminder cron job (next step) can call
+// it independently of the confirmation email above.
 export async function sendSmsReminder(phone: string, message: string) {
   if (!process.env.TWILIO_ACCOUNT_SID) return // SMS not configured yet, skip silently
 

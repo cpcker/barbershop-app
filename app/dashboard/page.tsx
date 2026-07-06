@@ -15,18 +15,27 @@ export default async function DashboardPage() {
 
   if (!shop) redirect('/signup')
 
-  const startOfDay = new Date()
-  startOfDay.setHours(0, 0, 0, 0)
-  const endOfDay = new Date()
-  endOfDay.setHours(23, 59, 59, 999)
+  const shopTz = shop.timezone || 'UTC'
 
-  const { data: appointments } = await supabase
+  // "Today" must mean today in the SHOP's timezone, not the server's (Vercel
+  // runs in UTC). Fetch a generous window around now, then filter by
+  // comparing each appointment's calendar date in the shop's timezone.
+  const now = new Date()
+  const todayStr = now.toLocaleDateString('en-CA', { timeZone: shopTz }) // e.g. "2026-07-06"
+  const windowStart = new Date(now.getTime() - 24 * 60 * 60 * 1000)
+  const windowEnd = new Date(now.getTime() + 24 * 60 * 60 * 1000)
+
+  const { data: candidates } = await supabase
     .from('appointments')
     .select('id, start_time, status, customers(name, phone), services(name), staff(name)')
     .eq('shop_id', shop.id)
-    .gte('start_time', startOfDay.toISOString())
-    .lte('start_time', endOfDay.toISOString())
+    .gte('start_time', windowStart.toISOString())
+    .lte('start_time', windowEnd.toISOString())
     .order('start_time', { ascending: true })
+
+  const appointments = (candidates ?? []).filter(
+    (a: any) => new Date(a.start_time).toLocaleDateString('en-CA', { timeZone: shopTz }) === todayStr
+  )
 
   const bookingUrl = `/book/${shop.slug}`
 
@@ -58,6 +67,7 @@ export default async function DashboardPage() {
                   {new Date(appt.start_time).toLocaleTimeString([], {
                     hour: '2-digit',
                     minute: '2-digit',
+                    timeZone: shopTz,
                   })}
                 </p>
                 <p className="text-xs uppercase tracking-wide text-neutral-400">

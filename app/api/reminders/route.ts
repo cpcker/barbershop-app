@@ -8,7 +8,6 @@ import { sendSmsReminder } from '@/lib/notifications'
 // haven't been reminded yet, texts the customer a "day before" reminder,
 // and marks them as reminded so nobody gets double-texted.
 export async function GET(request: Request) {
-  // Simple protection so randoms on the internet can't trigger this endpoint
   const authHeader = request.headers.get('authorization')
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -17,11 +16,11 @@ export async function GET(request: Request) {
   const supabase = createAdminClient()
 
   const now = new Date()
-  const windowEnd = new Date(now.getTime() + 24 * 60 * 60 * 1000) // next 24 hours
+  const windowEnd = new Date(now.getTime() + 24 * 60 * 60 * 1000)
 
   const { data: appointments, error } = await supabase
     .from('appointments')
-    .select('id, start_time, customers(name, phone), services(name), shops(name)')
+    .select('id, start_time, customers(name, phone), services(name), shops(name, timezone)')
     .eq('status', 'confirmed')
     .eq('reminder_sent', false)
     .gte('start_time', now.toISOString())
@@ -43,6 +42,7 @@ export async function GET(request: Request) {
       weekday: 'short',
       hour: '2-digit',
       minute: '2-digit',
+      timeZone: shop?.timezone || 'UTC',
     })
 
     try {

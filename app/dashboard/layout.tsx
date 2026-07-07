@@ -12,11 +12,24 @@ export default async function DashboardLayout({
 
   const { data: shop } = await supabase
     .from('shops')
-    .select('name, slug')
+    .select('name, slug, is_active')
     .eq('owner_id', user.id)
     .single()
 
   if (!shop) redirect('/signup')
+
+  if (!shop.is_active) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-neutral-50 px-4">
+        <div className="text-center max-w-sm space-y-2">
+          <h1 className="text-lg font-semibold text-neutral-900">Account deactivated</h1>
+          <p className="text-sm text-neutral-500">
+            Your shop's access has been paused. Please contact support to reactivate it.
+          </p>
+        </div>
+      </div>
+    )
+  }
 
   const navItems = [
     { href: '/dashboard', label: 'Today' },

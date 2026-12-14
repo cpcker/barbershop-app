@@ -1,5 +1,11 @@
 import { Resend } from 'resend'
 
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[char] as string))
+}
+
 type ConfirmationInput = {
   name: string
   phone: string
@@ -22,7 +28,7 @@ export async function sendBookingConfirmation({
 
   const resend = new Resend(process.env.RESEND_API_KEY)
 
-  const formatted = startTime.toLocaleString('en-US', {
+  const safeName = escapeHtml(name)\n  const safeServiceName = escapeHtml(serviceName)\n  const formatted = startTime.toLocaleString('en-GB', {
     weekday: 'long',
     month: 'long',
     day: 'numeric',
@@ -35,8 +41,8 @@ export async function sendBookingConfirmation({
     to: email,
     subject: `Appointment confirmed — ${formatted}`,
     html: `
-      <p>Hi ${name},</p>
-      <p>Your <strong>${serviceName}</strong> appointment is confirmed for:</p>
+      <p>Hi ${safeName},</p>
+      <p>Your <strong>${safeServiceName}</strong> appointment is confirmed for:</p>
       <p><strong>${formatted}</strong></p>
       <p>See you then!</p>
     `,

@@ -23,7 +23,12 @@ export async function POST(request: Request) {
     typeof phone !== 'string' || !phone.trim() || phone.length > 32
   ) return NextResponse.json({ error: 'Please provide valid appointment details.' }, { status: 400 })
 
-  const parsedDate = new Date(`${date}T00:00:00.000Z`)\n  if (!Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date) {\n    return NextResponse.json({ error: 'Please provide a valid date.' }, { status: 400 })\n  }\n\n  const sessionClient = createClient()
+  const parsedDate = new Date(`${date}T00:00:00.000Z`)
+  if (!Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date) {
+    return NextResponse.json({ error: 'Please provide a valid date.' }, { status: 400 })
+  }
+
+  const sessionClient = createClient()
   const { data: { user } } = await sessionClient.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 })
 

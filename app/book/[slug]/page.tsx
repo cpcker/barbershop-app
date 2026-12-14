@@ -31,7 +31,7 @@ export default function BookingPage({ params }: { params: { slug: string } }) {
   useEffect(() => {
     async function load() {
       const { data: shopData } = await supabase
-        .from('shops')
+        .from('public_booking_shops')
         .select('id, name, slug')
         .eq('slug', params.slug)
         .eq('is_active', true)
@@ -45,9 +45,9 @@ export default function BookingPage({ params }: { params: { slug: string } }) {
       setShop(shopData)
 
       const [{ data: staffData }, { data: serviceData }] = await Promise.all([
-        supabase.from('staff').select('id, name').eq('shop_id', shopData.id).eq('is_active', true),
+        supabase.from('public_booking_staff').select('id, name').eq('shop_id', shopData.id).eq('is_active', true),
         supabase
-          .from('services')
+          .from('public_booking_services')
           .select('id, name, duration_minutes, price')
           .eq('shop_id', shopData.id)
           .eq('is_active', true),
@@ -110,7 +110,7 @@ export default function BookingPage({ params }: { params: { slug: string } }) {
         <div className="text-center max-w-sm space-y-3">
           <h1 className="text-xl font-semibold text-neutral-900">You're booked!</h1>
           <p className="text-neutral-500">
-            We've sent a confirmation to your email/phone. See you soon at {shop?.name}.
+            Your appointment has been successfully confirmed. See you soon at {shop?.name}.
           </p>
         </div>
       </div>

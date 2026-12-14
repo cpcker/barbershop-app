@@ -34,7 +34,6 @@ export default function BookingPage({ params }: { params: { slug: string } }) {
         .from('public_booking_shops')
         .select('id, name, slug')
         .eq('slug', params.slug)
-        .eq('is_active', true)
         .single()
 
       if (!shopData) {
@@ -49,8 +48,7 @@ export default function BookingPage({ params }: { params: { slug: string } }) {
         supabase
           .from('public_booking_services')
           .select('id, name, duration_minutes, price')
-          .eq('shop_id', shopData.id)
-          .eq('is_active', true),
+          .eq('shop_id', shopData.id),
       ])
 
       setStaff(staffData ?? [])

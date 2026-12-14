@@ -197,16 +197,21 @@ begin
   -- checking for an overlap and inserting the appointment.
   perform pg_advisory_xact_lock(hashtextextended('booking-staff:' || p_staff_id::text, 0));
 
+  -- Legacy compatibility: this repository currently has no UI that configures
+  -- working_hours. If a staff member has no schedule rows yet, preserve the
+  -- existing booking behavior. Once a schedule exists, enforce it strictly.
   select exists (
+    select 1 from public.working_hours wh where wh.staff_id = p_staff_id
+  ) into v_has_hours;
+
+  if v_has_hours and not exists (
     select 1
     from public.working_hours wh
     where wh.staff_id = p_staff_id
       and wh.day_of_week = extract(dow from p_date)::integer
       and wh.start_time <= p_time
       and wh.end_time >= v_end_local::time
-  ) into v_has_hours;
-
-  if not v_has_hours then
+  ) then
     raise exception using errcode = 'P0001', message = 'BOOKING_UNAVAILABLE: outside staff working hours';
   end if;
 

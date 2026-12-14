@@ -55,84 +55,52 @@ export default function AppointmentsManager({
     setError(null)
     setSaving(true)
 
-    const service = services.find((s) => s.id === serviceId)
-    if (!service) {
-      setError('Choose a service.')
-      setSaving(false)
-      return
-    }
+    try {
+      const response = await fetch('/api/dashboard/appointments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          shopId,
+          staffId,
+          serviceId,
+          date,
+          time,
+          name: customerName,
+          phone: customerPhone,
+        }),
+      })
+      const result = await response.json()
 
-    const startTime = new Date(`${date}T${time}`)
-    const endTime = new Date(startTime.getTime() + service.duration_minutes * 60000)
-
-    // check for overlap for this barber
-    const { data: conflicts } = await supabase
-      .from('appointments')
-      .select('id')
-      .eq('staff_id', staffId)
-      .eq('status', 'confirmed')
-      .lt('start_time', endTime.toISOString())
-      .gt('end_time', startTime.toISOString())
-
-    if (conflicts && conflicts.length > 0) {
-      setError('That barber already has an appointment at that time.')
-      setSaving(false)
-      return
-    }
-
-    // find or create customer
-    let customerId: string | undefined
-    const { data: existing } = await supabase
-      .from('customers')
-      .select('id')
-      .eq('shop_id', shopId)
-      .eq('phone', customerPhone)
-      .maybeSingle()
-
-    if (existing) {
-      customerId = existing.id
-    } else {
-      const { data: created, error: custError } = await supabase
-        .from('customers')
-        .insert({ shop_id: shopId, name: customerName, phone: customerPhone })
-        .select('id')
-        .single()
-      if (custError || !created) {
-        setError('Could not save customer.')
-        setSaving(false)
+      if (!response.ok || !result.appointmentId) {
+        setError(result.error ?? 'Could not create appointment.')
         return
       }
-      customerId = created.id
-    }
 
-    const { data: newAppt, error: apptError } = await supabase
-      .from('appointments')
-      .insert({
-        shop_id: shopId,
-        staff_id: staffId,
-        service_id: serviceId,
-        customer_id: customerId,
-        start_time: startTime.toISOString(),
-        end_time: endTime.toISOString(),
-      })
-      .select('id, start_time, end_time, status, staff_id, service_id, customers(name, phone)')
-      .single()
+      const { data: newAppt, error: fetchError } = await supabase
+        .from('appointments')
+        .select('id, start_time, end_time, status, staff_id, service_id, customers(name, phone)')
+        .eq('id', result.appointmentId)
+        .single()
 
-    if (apptError || !newAppt) {
-      setError('Could not create appointment.')
+      if (fetchError || !newAppt) {
+        // The booking succeeded; refresh the list rather than reporting a false failure.
+        window.location.reload()
+        return
+      }
+
+      setAppointments((prev) => [newAppt as any, ...prev])
+      setShowForm(false)
+      setCustomerName('')
+      setCustomerPhone('')
+      setStaffId('')
+      setServiceId('')
+      setDate('')
+      setTime('')
+    } catch {
+      setError('Network error while creating appointment. Please refresh before retrying.')
+    } finally {
       setSaving(false)
-      return
     }
-
-    setAppointments((prev) => [newAppt as any, ...prev])
-    setShowForm(false)
-    setCustomerName('')
-    setCustomerPhone('')
-    setStaffId('')
-    setServiceId('')
-    setDate('')
-    setTime('')
-    setSaving(false)
   }
 
   function staffName(id: string) {

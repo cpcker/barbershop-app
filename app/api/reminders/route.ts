@@ -47,12 +47,17 @@ export async function GET(request: Request) {
     })
 
     try {
-      await sendSmsReminder(
+      const delivered = await sendSmsReminder(
         customer.phone,
         `Reminder: your ${service?.name} appointment at ${shop?.name} is coming up on ${dateTime}. See you soon!`
       )
+      if (!delivered) continue
 
-      await supabase.from('appointments').update({ reminder_sent: true }).eq('id', appt.id)
+      const { error: updateError } = await supabase
+        .from('appointments')
+        .update({ reminder_sent: true })
+        .eq('id', appt.id)
+      if (updateError) throw updateError
       sent++
     } catch (err) {
       console.error(`Failed to remind appointment ${appt.id}:`, err)

@@ -4,13 +4,16 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase-client'
 
-// Turns "Mike's Barbershop" into "mikes-barbershop" for the booking URL
+// Preserve Greek and other Unicode letters in public booking URLs.
 function slugify(name: string) {
-  return name
+  const slug = name
+    .normalize('NFKC')
     .toLowerCase()
     .trim()
-    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
     .replace(/(^-|-$)/g, '')
+
+  return slug || `business-${Date.now()}`
 }
 
 export default function SignupPage() {
@@ -28,7 +31,6 @@ export default function SignupPage() {
     setError(null)
     setLoading(true)
 
-    // Step 1: create the login account
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email,
       password,
@@ -40,11 +42,10 @@ export default function SignupPage() {
       return
     }
 
-    // Step 2: create their shop, linked to the new account
     const slug = slugify(shopName)
     const { error: shopError } = await supabase.from('shops').insert({
       owner_id: authData.user.id,
-      name: shopName,
+      name: shopName.trim(),
       slug,
     })
 
@@ -99,7 +100,7 @@ export default function SignupPage() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full rounded-md border border-neutral-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-900"
+            className="w-full rounded-md border border-neutral-300 px-3 py-2 text-sm"
           />
         </div>
 
@@ -111,7 +112,7 @@ export default function SignupPage() {
             minLength={6}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded-md border border-neutral-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-900"
+            className="w-full rounded-md border border-neutral-300 px-3 py-2 text-sm"
           />
         </div>
 

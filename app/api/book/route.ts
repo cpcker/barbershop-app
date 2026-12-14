@@ -1,94 +1,109 @@
 import { NextResponse } from 'next/server'
+import { createHash } from 'crypto'
 import { createAdminClient } from '@/lib/supabase-admin'
 import { sendBookingConfirmation } from '@/lib/notifications'
 
-export async function POST(request: Request) {
-  const body = await request.json()
-  const { shopId, staffId, serviceId, date, time, name, phone, email } = body
+export const runtime = 'nodejs'
 
-  if (!shopId || !staffId || !serviceId || !date || !time || !name || !phone) {
-    return NextResponse.json({ error: 'Missing required fields.' }, { status: 400 })
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const DATE = /^\d{4}-\d{2}-\d{2}$/
+const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/
+
+function fail(message: string, status: number) {
+  return NextResponse.json({ error: message }, { status })
+}
+
+export async function POST(request: Request) {
+  const contentLength = Number(request.headers.get('content-length') || 0)
+  if (contentLength > 8_192) return fail('Request is too large.', 413)
+
+  let body: Record<string, unknown>
+  try {
+    body = await request.json()
+  } catch {
+    return fail('Invalid JSON request.', 400)
   }
+
+  const { shopId, staffId, serviceId, date, time, name, phone, email } = body
+  if (
+    typeof shopId !== 'string' || !UUID.test(shopId) ||
+    typeof staffId !== 'string' || !UUID.test(staffId) ||
+    typeof serviceId !== 'string' || !UUID.test(serviceId) ||
+    typeof date !== 'string' || !DATE.test(date) ||
+    typeof time !== 'string' || !TIME.test(time) ||
+    typeof name !== 'string' || !name.trim() ||
+    typeof phone !== 'string' || !phone.trim() ||
+    (email !== undefined && email !== null && typeof email !== 'string')
+  ) return fail('Please provide valid booking details.', 400)
+
+  if (name.trim().length > 120 || phone.trim().length > 32 ||
+      (typeof email === 'string' && email.length > 254)) {
+    return fail('One or more fields are too long.', 400)
+  }
+
+  const parsedDate = new Date(`${date}T00:00:00.000Z`)
+  if (!Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date) {
+    return fail('Please provide a valid date.', 400)
+  }
+
+  const ip = request.headers.get('x-real-ip') ||
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown'
+  const clientKey = createHash('sha256').update(ip).digest('hex')
 
   const supabase = createAdminClient()
+  const { data: allowed, error: rateError } = await supabase.rpc(
+    'consume_public_booking_rate_limit',
+    { p_client_key: clientKey, p_limit: 8, p_window_seconds: 600 }
+  )
 
-  // Look up the service to know how long the appointment is
-  const { data: service, error: serviceError } = await supabase
-    .from('services')
-    .select('duration_minutes, name')
-    .eq('id', serviceId)
-    .single()
-
-  if (serviceError || !service) {
-    return NextResponse.json({ error: 'Service not found.' }, { status: 400 })
+  if (rateError) {
+    console.error('Booking rate-limit check failed:', rateError)
+    return fail('Booking is temporarily unavailable. Please try again shortly.', 503)
   }
+  if (!allowed) return fail('Too many booking attempts. Please wait a few minutes.', 429)
 
-  const startTime = new Date(`${date}T${time}`)
-  const endTime = new Date(startTime.getTime() + service.duration_minutes * 60000)
+  const { data, error } = await supabase.rpc('create_public_appointment', {
+    p_shop_id: shopId,
+    p_staff_id: staffId,
+    p_service_id: serviceId,
+    p_date: date,
+    p_time: time,
+    p_name: name.trim(),
+    p_phone: phone.trim(),
+    p_email: typeof email === 'string' ? email.trim() || null : null,
+  })
 
-  // Prevent double-booking: check for any overlapping appointment for this barber
-  const { data: conflicts } = await supabase
-    .from('appointments')
-    .select('id')
-    .eq('staff_id', staffId)
-    .eq('status', 'confirmed')
-    .lt('start_time', endTime.toISOString())
-    .gt('end_time', startTime.toISOString())
-
-  if (conflicts && conflicts.length > 0) {
-    return NextResponse.json(
-      { error: 'That time slot was just taken. Please pick a different time.' },
-      { status: 409 }
-    )
-  }
-
-  // Find or create the customer record (matched by phone number within this shop)
-  const { data: existingCustomer } = await supabase
-    .from('customers')
-    .select('id')
-    .eq('shop_id', shopId)
-    .eq('phone', phone)
-    .maybeSingle()
-
-  let customerId = existingCustomer?.id
-
-  if (!customerId) {
-    const { data: newCustomer, error: customerError } = await supabase
-      .from('customers')
-      .insert({ shop_id: shopId, name, phone, email: email || null })
-      .select('id')
-      .single()
-
-    if (customerError || !newCustomer) {
-      return NextResponse.json({ error: 'Could not save customer info.' }, { status: 500 })
+  if (error) {
+    const message = error.message || ''
+    if (message.includes('BOOKING_CONFLICT')) {
+      return fail('That time slot was just taken. Please choose another time.', 409)
     }
-    customerId = newCustomer.id
+    if (message.includes('BOOKING_UNAVAILABLE')) {
+      return fail('That time is outside the staff member’s working hours.', 409)
+    }
+    if (message.includes('BOOKING_NOT_FOUND')) return fail('This business is not accepting bookings.', 404)
+    if (message.includes('BOOKING_INVALID')) return fail('Please check your booking details.', 400)
+    console.error('Appointment creation failed:', error)
+    return fail('Could not complete the booking. Please try again.', 500)
   }
 
-  // Create the appointment
-  const { data: appointment, error: appointmentError } = await supabase
-    .from('appointments')
-    .insert({
-      shop_id: shopId,
-      staff_id: staffId,
-      service_id: serviceId,
-      customer_id: customerId,
-      start_time: startTime.toISOString(),
-      end_time: endTime.toISOString(),
-    })
-    .select('id')
-    .single()
+  const appointmentId = data?.appointment_id
+  if (!appointmentId) return fail('Could not confirm the booking.', 500)
 
-  if (appointmentError || !appointment) {
-    return NextResponse.json({ error: 'Could not save appointment.' }, { status: 500 })
-  }
-
-  // Send confirmation (email/SMS) — failures here don't block the booking itself
+  const startTime = new Date(data.start_time)
   try {
-    await sendBookingConfirmation({ name, phone, email, serviceName: service.name, startTime })
-  } catch (notifyError) {
-    console.error('Notification failed:', notifyError)
+    await sendBookingConfirmation({
+      name: name.trim(),
+      phone: phone.trim(),
+      email: typeof email === 'string' ? email.trim() : undefined,
+      serviceName: data.service_name,
+      startTime,
+      timeZone: data.timezone,
+    })
+  } catch (notificationError) {
+    // Booking is committed; notification failure must not undo it.
+    console.error('Booking confirmation notification failed:', notificationError)
   }
 
-  return NextResponse.json({ success: true, appointmentId: appointment.id })
+  return NextResponse.json({ success: true, appointmentId }, { status: 201 })
 }

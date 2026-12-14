@@ -19,6 +19,8 @@ create index if not exists appointments_staff_active_interval_idx
   where status = 'confirmed';
 create index if not exists working_hours_staff_day_idx
   on public.working_hours (staff_id, day_of_week);
+create index if not exists customers_shop_phone_idx
+  on public.customers (shop_id, phone);
 
 -- Do not expose base tenant tables to anonymous users. The booking page
 -- will use the explicitly column-limited views below instead.
@@ -192,6 +194,11 @@ begin
 
   v_start := v_start_local at time zone v_shop.timezone;
   v_end := v_end_local at time zone v_shop.timezone;
+
+  -- Reject local wall-clock times that do not exist during a DST transition.
+  if (v_start at time zone v_shop.timezone) <> v_start_local then
+    raise exception using errcode = 'P0001', message = 'BOOKING_INVALID: local time does not exist in business timezone';
+  end if;
 
   -- Serialize bookings for this staff member. This closes the race between
   -- checking for an overlap and inserting the appointment.

@@ -45,7 +45,7 @@ export default function BookingPage({ params }: { params: { slug: string } }) {
       setShop(shopData)
 
       const [{ data: staffData }, { data: serviceData }] = await Promise.all([
-        supabase.from('public_booking_staff').select('id, name').eq('shop_id', shopData.id).eq('is_active', true),
+        supabase.from('public_booking_staff').select('id, name').eq('shop_id', shopData.id),
         supabase
           .from('public_booking_services')
           .select('id, name, duration_minutes, price')

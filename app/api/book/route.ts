@@ -98,6 +98,7 @@ export async function POST(request: Request) {
       email: typeof email === 'string' ? email.trim() : undefined,
       serviceName: data.service_name,
       startTime,
+      timeZone: data.timezone,
     })
   } catch (notificationError) {
     // Booking is committed; notification failure must not undo it.

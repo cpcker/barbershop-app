@@ -6,6 +6,22 @@ import { createClient } from '@/lib/supabase-client'
 
 // Turns "Mike's Barbershop" into "mikes-barbershop" for the booking URL
 function slugify(name: string) {
+  const slug = name
+    .normalize('NFKC')
+    .toLowerCase()
+    .trim()
+    .replace(/[^\\p{L}\\p{N}]+/gu, '-')
+    .replace(/(^-|-$)/g, '')
+
+  return slug || `business-${Date.now()}`
+}use client'
+
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { createClient } from '@/lib/supabase-client'
+
+// Turns "Mike's Barbershop" into "mikes-barbershop" for the booking URL
+function slugify(name: string) {
   return name
     .toLowerCase()
     .trim()

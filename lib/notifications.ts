@@ -12,6 +12,7 @@ type ConfirmationInput = {
   email?: string
   serviceName: string
   startTime: Date
+  timeZone: string
 }
 
 // Sends an email confirmation right after booking. SMS confirmation can be
@@ -22,6 +23,7 @@ export async function sendBookingConfirmation({
   email,
   serviceName,
   startTime,
+  timeZone,
 }: ConfirmationInput) {
   if (!email) return // no email provided, nothing to send
   if (!process.env.RESEND_API_KEY) return // email not configured yet, skip silently
@@ -36,6 +38,7 @@ export async function sendBookingConfirmation({
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    timeZone,
   })
 
   await resend.emails.send({

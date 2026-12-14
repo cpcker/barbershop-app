@@ -28,7 +28,9 @@ export async function sendBookingConfirmation({
 
   const resend = new Resend(process.env.RESEND_API_KEY)
 
-  const safeName = escapeHtml(name)\n  const safeServiceName = escapeHtml(serviceName)\n  const formatted = startTime.toLocaleString('en-GB', {
+  const safeName = escapeHtml(name)
+  const safeServiceName = escapeHtml(serviceName)
+  const formatted = startTime.toLocaleString('en-GB', {
     weekday: 'long',
     month: 'long',
     day: 'numeric',
